@@ -7,7 +7,104 @@
   </author>
   <id>https://www.kropla.ca/</id>
   <title>Elliot Snow-Kropla</title>
-  <updated>2025-03-18T13:39:36.964044Z</updated>
+  <updated>2025-12-24T14:11:35.548203Z</updated>
+  <entry>
+    <link rel="alternate" href="/posts/my-sqlite-defaults.html"/>
+    <content type="html">&lt;article&gt;
+  &lt;h1&gt;&lt;a href="/posts/my-sqlite-defaults.html"&gt;My SQLite Defaults&lt;/a&gt;&lt;/h1&gt;
+  &lt;p class="subtitle"&gt;2025-12-23&lt;/p&gt;
+  &lt;small&gt;
+    
+      &lt;a href="/tags/databases"&gt;databases&lt;/a&gt;
+    
+      &lt;a href="/tags/programming"&gt;programming&lt;/a&gt;
+    
+      &lt;a href="/tags/sqlite"&gt;sqlite&lt;/a&gt;
+    
+  &lt;/small&gt;
+  &lt;section&gt;
+    &lt;p&gt;
+&lt;a href="https://sqlite.org"&gt;SQLite&lt;/a&gt; is a database that operates as a single file.
+To open a database connection you open the file - there is no database server or process, your application process does all of the work.  It permits only one writer at a time, while allowing parallel readers.
+There are lots of scenarios where SQLite isn’t appropriate, but the &lt;em&gt;operational&lt;/em&gt; simplicity of this approach is immense.
+I’m a big &lt;a href="https://signalvnoise.com/svn3/the-majestic-monolith/"&gt;MAJESTIC MONOLITH&lt;/a&gt; guy, so potentially you’re going from two services (app + database) to &lt;em&gt;one&lt;/em&gt; service - your app.
+&lt;label class="margin-toggle" for="mn-zero-n"&gt;⊕&lt;/label&gt;
+&lt;input id="mn-zero-n" class="margin-toggle" type="checkbox"/&gt;
+&lt;span class="marginnote"&gt;
+
+  &lt;span&gt;I'll simply assert it here, rather than argue it, but I think there's a massive simplicity gain from going from N of something to one of something.&lt;/span&gt;
+
+&lt;/span&gt;
+Add to this SQLite’s &lt;a href="https://sqlite.org/testing.html"&gt;testing&lt;/a&gt;, &lt;a href="https://sqlite.org/lts.html"&gt;support&lt;/a&gt;, and a &lt;a href="https://sqlite.org/codeofethics.html"&gt;Code of Conduct&lt;/a&gt; that I actually approve of, and there’s a lot to love here.&lt;/p&gt;
+&lt;p&gt;
+SQLite is &lt;em&gt;usually&lt;/em&gt; deployed for local applications (programs that aren’t serving concurrent users).
+&lt;label class="margin-toggle" for="mn-deployments"&gt;⊕&lt;/label&gt;
+&lt;input id="mn-deployments" class="margin-toggle" type="checkbox"/&gt;
+&lt;span class="marginnote"&gt;
+
+  &lt;span&gt;I've read that e.g. a typical phone contains hundreds of separate SQLite databases attached to varous apps.&lt;/span&gt;
+
+&lt;/span&gt;&lt;/p&gt;
+&lt;p&gt;
+The core use case of single-user applications and a commitment not to break compatibility if at all possible means that some of the SQLite defaults are not exactly what I’d expect or want for use in a web application.
+In the spirit of my &lt;a href="/posts/connect_to_postgres_socket.html"&gt;now ongoing&lt;/a&gt; “Using my website as a public bookmarks collection” project, here are the ways I configure SQLite to behave how I like as a backing store for &lt;a href="https://rubyonrails.org/"&gt;Rails&lt;/a&gt; or &lt;a href="https://www.phoenixframework.org/"&gt;Phoenix&lt;/a&gt;.&lt;/p&gt;
+&lt;h2&gt;
+STRICT Tables&lt;/h2&gt;
+&lt;p&gt;
+If I send bad data over the wire it’s probably my app’s mistake and I want to know right away i.e. get an error back.  What I &lt;em&gt;don’t&lt;/em&gt; want is my database to store “ABC” in a numeric column without telling me.  If you don’t want your database to be all loosey goosey, you want &lt;a href="https://sqlite.org/stricttables.html"&gt;STRICT tables&lt;/a&gt;.  When you create a table, throw the &lt;code class="inline"&gt;STRICT&lt;/code&gt; keyword on the end like below.&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;-  CREATE TABLE users (name TEXT);
++  CREATE TABLE users (name TEXT) STRICT;&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;
+Server friendly PRAGMAs&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 5000;
+PRAGMA temp_store = MEMORY;
+PRAGMA foreign_keys = TRUE;&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;
+&lt;a href="https://www.sqlite.org/pragma.html#pragma_journal_mode"&gt;Journal Mode&lt;/a&gt;&lt;/h3&gt;
+&lt;p&gt;
+WAL (write ahead log) makes a liar of me - instead of the entire database living in a file, transactions are written into a separate file and periodically commited into the central database file. This PRAGMA dramatically speeds up multiple reader scenarios.&lt;/p&gt;
+&lt;h3&gt;
+&lt;a href="https://www.sqlite.org/pragma.html#pragma_synchronous"&gt;Synchronous&lt;/a&gt;&lt;/h3&gt;
+&lt;p&gt;
+Synchronous &lt;code class="inline"&gt;normal&lt;/code&gt; synchronizes less often than &lt;code class="inline"&gt;full&lt;/code&gt;, but the WAL file gives you more data guarantees than the in-memory journaling, so you’re not giving up much in terms of data integrity while gaining a lot of speed.&lt;/p&gt;
+&lt;h3&gt;
+&lt;a href="https://www.sqlite.org/pragma.html#pragma_busy_timeout"&gt;Busy Timeout&lt;/a&gt;&lt;/h3&gt;
+&lt;p&gt;
+When a query comes in and the database is busy, queue up for this many milliseconds rather than just erroring.&lt;/p&gt;
+&lt;h3&gt;
+&lt;a href="https://www.sqlite.org/pragma.html#pragma_temp_store"&gt;Temp Store&lt;/a&gt;&lt;/h3&gt;
+&lt;p&gt;
+Controls whether temporary storage is in memory or on disk - memory is faster but more fragile.&lt;/p&gt;
+&lt;h3&gt;
+&lt;a href="https://www.sqlite.org/pragma.html#pragma_foreign_keys"&gt;Foreign Keys&lt;/a&gt;&lt;/h3&gt;
+&lt;p&gt;
+Enforces foreign key constraints!  Like with strict tables, this is almost certainly what you want and what you’re used to.&lt;/p&gt;
+&lt;h2&gt;
+Conclusion&lt;/h2&gt;
+&lt;p&gt;
+For most of my projects, I’m never going to have enough concurrent users to run into serious limits (and if I do that’s a great problem to have).  The places I’ve encountered feature gaps compared to postgres are date/time handling and GIS stuff.
+I’m curious to try &lt;a href="https://www.gaia-gis.it/fossil/libspatialite/index"&gt;SpatiaLite&lt;/a&gt;, to see how much of the &lt;a href=""&gt;PostGIS&lt;/a&gt; functionality I’m used to can be replicated in a SQLite environment.  Also on my to-do list is to try &lt;a href="https://sqlite.org/fts5.html"&gt;FTS5&lt;/a&gt; to get &lt;a href="https://www.postgresql.org/docs/current/pgtrgm.html"&gt;trigram indices&lt;/a&gt;, which I’ve used in PG to avoid having to deploy something like elastic search.  Maybe I’ll report on these soon!&lt;/p&gt;
+
+
+    &lt;p class="links"&gt;
+    
+      &lt;a href="/posts/musquodoboit-harbour-trip.html"&gt;
+        &lt;small&gt;
+          &amp;laquo;Musquodoboit Harbour Trip
+        &lt;/small&gt;
+      &lt;/a&gt;
+    
+    
+    &lt;/p&gt;
+  &lt;/section&gt;
+&lt;/article&gt;
+</content>
+    <id>https://www.kropla.ca/posts/my-sqlite-defaults.html</id>
+    <title>My SQLite Defaults</title>
+    <updated>2025-12-23T21:13:22.910479Z</updated>
+  </entry>
   <entry>
     <link rel="alternate" href="/posts/musquodoboit-harbour-trip.html"/>
     <content type="html">&lt;article&gt;
@@ -93,6 +190,12 @@ Rounded off the trip with some ice cream.  A great day all round, even if we wer
         &lt;/small&gt;
       &lt;/a&gt;
     
+    
+      &lt;a href="/posts/my-sqlite-defaults.html"&gt;
+        &lt;small&gt;
+          My SQLite Defaults&amp;raquo;
+        &lt;/small&gt;
+      &lt;/a&gt;
     
     &lt;/p&gt;
   &lt;/section&gt;

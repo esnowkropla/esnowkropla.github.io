@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en-ca">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <link rel="stylesheet" href="/css/tufte.css"/>
+    <link rel="stylesheet" href="/css/kropla.css"/>
+    <title>kropla.ca</title>
+  </head>
+  <body>
+    <h2 class="title">Elliot Snow-Kropla</h2>
+    <nav class="sans">
+      <ul class="site-nav">
+        <li><a class="no-tufte-underline" href="/">Home</a></li>
+        <li><a class="no-tufte-underline" href="/projects">Projects</a></li>
+        <li><a class="no-tufte-underline" href="/posts">Blog</a></li>
+        <li><a class="no-tufte-underline" href="/feed.atom">Feed</a></li>
+        <li><a class="no-tufte-underline" href="/eskcv.pdf">CV</a></li>
+      </ul>
+    </nav>
+    <article>
+  <h1><a href="/posts/my-sqlite-defaults.html">My SQLite Defaults</a></h1>
+  <p class="subtitle">2025-12-23</p>
+  <small>
+    
+      <a href="/tags/databases">databases</a>
+    
+      <a href="/tags/programming">programming</a>
+    
+      <a href="/tags/sqlite">sqlite</a>
+    
+  </small>
+  <section>
+    <p>
+<a href="https://sqlite.org">SQLite</a> is a database that operates as a single file.
+To open a database connection you open the file - there is no database server or process, your application process does all of the work.  It permits only one writer at a time, while allowing parallel readers.
+There are lots of scenarios where SQLite isn’t appropriate, but the <em>operational</em> simplicity of this approach is immense.
+I’m a big <a href="https://signalvnoise.com/svn3/the-majestic-monolith/">MAJESTIC MONOLITH</a> guy, so potentially you’re going from two services (app + database) to <em>one</em> service - your app.
+<label class="margin-toggle" for="mn-zero-n">⊕</label>
+<input id="mn-zero-n" class="margin-toggle" type="checkbox"/>
+<span class="marginnote">
+
+  <span>I'll simply assert it here, rather than argue it, but I think there's a massive simplicity gain from going from N of something to one of something.</span>
+
+</span>
+Add to this SQLite’s <a href="https://sqlite.org/testing.html">testing</a>, <a href="https://sqlite.org/lts.html">support</a>, and a <a href="https://sqlite.org/codeofethics.html">Code of Conduct</a> that I actually approve of, and there’s a lot to love here.</p>
+<p>
+SQLite is <em>usually</em> deployed for local applications (programs that aren’t serving concurrent users).
+<label class="margin-toggle" for="mn-deployments">⊕</label>
+<input id="mn-deployments" class="margin-toggle" type="checkbox"/>
+<span class="marginnote">
+
+  <span>I've read that e.g. a typical phone contains hundreds of separate SQLite databases attached to varous apps.</span>
+
+</span></p>
+<p>
+The core use case of single-user applications and a commitment not to break compatibility if at all possible means that some of the SQLite defaults are not exactly what I’d expect or want for use in a web application.
+In the spirit of my <a href="/posts/connect_to_postgres_socket.html">now ongoing</a> “Using my website as a public bookmarks collection” project, here are the ways I configure SQLite to behave how I like as a backing store for <a href="https://rubyonrails.org/">Rails</a> or <a href="https://www.phoenixframework.org/">Phoenix</a>.</p>
+<h2>
+STRICT Tables</h2>
+<p>
+If I send bad data over the wire it’s probably my app’s mistake and I want to know right away i.e. get an error back.  What I <em>don’t</em> want is my database to store “ABC” in a numeric column without telling me.  If you don’t want your database to be all loosey goosey, you want <a href="https://sqlite.org/stricttables.html">STRICT tables</a>.  When you create a table, throw the <code class="inline">STRICT</code> keyword on the end like below.</p>
+<pre><code>-  CREATE TABLE users (name TEXT);
++  CREATE TABLE users (name TEXT) STRICT;</code></pre>
+<h2>
+Server friendly PRAGMAs</h2>
+<pre><code>PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 5000;
+PRAGMA temp_store = MEMORY;
+PRAGMA foreign_keys = TRUE;</code></pre>
+<h3>
+<a href="https://www.sqlite.org/pragma.html#pragma_journal_mode">Journal Mode</a></h3>
+<p>
+WAL (write ahead log) makes a liar of me - instead of the entire database living in a file, transactions are written into a separate file and periodically commited into the central database file. This PRAGMA dramatically speeds up multiple reader scenarios.</p>
+<h3>
+<a href="https://www.sqlite.org/pragma.html#pragma_synchronous">Synchronous</a></h3>
+<p>
+Synchronous <code class="inline">normal</code> synchronizes less often than <code class="inline">full</code>, but the WAL file gives you more data guarantees than the in-memory journaling, so you’re not giving up much in terms of data integrity while gaining a lot of speed.</p>
+<h3>
+<a href="https://www.sqlite.org/pragma.html#pragma_busy_timeout">Busy Timeout</a></h3>
+<p>
+When a query comes in and the database is busy, queue up for this many milliseconds rather than just erroring.</p>
+<h3>
+<a href="https://www.sqlite.org/pragma.html#pragma_temp_store">Temp Store</a></h3>
+<p>
+Controls whether temporary storage is in memory or on disk - memory is faster but more fragile.</p>
+<h3>
+<a href="https://www.sqlite.org/pragma.html#pragma_foreign_keys">Foreign Keys</a></h3>
+<p>
+Enforces foreign key constraints!  Like with strict tables, this is almost certainly what you want and what you’re used to.</p>
+<h2>
+Conclusion</h2>
+<p>
+For most of my projects, I’m never going to have enough concurrent users to run into serious limits (and if I do that’s a great problem to have).  The places I’ve encountered feature gaps compared to postgres are date/time handling and GIS stuff.
+I’m curious to try <a href="https://www.gaia-gis.it/fossil/libspatialite/index">SpatiaLite</a>, to see how much of the <a href="">PostGIS</a> functionality I’m used to can be replicated in a SQLite environment.  Also on my to-do list is to try <a href="https://sqlite.org/fts5.html">FTS5</a> to get <a href="https://www.postgresql.org/docs/current/pgtrgm.html">trigram indices</a>, which I’ve used in PG to avoid having to deploy something like elastic search.  Maybe I’ll report on these soon!</p>
+
+
+    <p class="links">
+    
+      <a href="/posts/musquodoboit-harbour-trip.html">
+        <small>
+          &laquo;Musquodoboit Harbour Trip
+        </small>
+      </a>
+    
+    
+    </p>
+  </section>
+</article>
+
+  </body>
+  <footer>
+    &copy; Elliot Snow-Kropla 2025
+  </footer>
+</html>
