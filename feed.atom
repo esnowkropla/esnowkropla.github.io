@@ -7,7 +7,108 @@
   </author>
   <id>https://www.kropla.ca/</id>
   <title>Elliot Snow-Kropla</title>
-  <updated>2026-12-15T03:05:29.351654Z</updated>
+  <updated>2026-12-15T15:54:00.458168Z</updated>
+  <entry>
+    <link rel="alternate" href="/posts/fast-tools-matter.html"/>
+    <content type="html">&lt;article&gt;
+  &lt;h1&gt;&lt;a href="/posts/fast-tools-matter.html"&gt;Fast tools matter&lt;/a&gt;&lt;/h1&gt;
+  &lt;p class="subtitle"&gt;2026-12-15&lt;/p&gt;
+  &lt;small&gt;
+    
+      &lt;a href="/tags/elixir"&gt;elixir&lt;/a&gt;
+    
+      &lt;a href="/tags/go"&gt;go&lt;/a&gt;
+    
+      &lt;a href="/tags/web"&gt;web&lt;/a&gt;
+    
+  &lt;/small&gt;
+  &lt;section&gt;
+    &lt;p&gt;
+As part of my (I guess) &lt;a href="my-sqlite-defaults.html"&gt;continuing&lt;/a&gt; &lt;a href="connect_to_postgres_socket.html"&gt;series&lt;/a&gt; of writing things down so that &lt;em&gt;I&lt;/em&gt; don’t forget them, here’s how I configure my LSP for writing Elixir.&lt;/p&gt;
+&lt;p&gt;
+At time of writing, the official Elixir language server is just too slow for me - takes a while to start, takes too long to analyze my files.
+&lt;label class="margin-toggle" for="mn-vim"&gt;⊕&lt;/label&gt;
+&lt;input id="mn-vim" class="margin-toggle" type="checkbox"/&gt;
+&lt;span class="marginnote"&gt;
+
+  &lt;span&gt;
+    Partially this might be my fault, for using (non-neo) Vim and not e.g. VS Code.
+  &lt;/span&gt;
+
+&lt;/span&gt;
+ And it’s a tricky problem, because ordinary Elixir code quite often includes macros, so the language server is having to compile and execute Elixir in order to evaluate your code.  It’s obviously easiest to evaluate Elixir code using Elixir, so the language server is written in Elixir, but Elixir isn’t great for startup time or straight-run speed.&lt;/p&gt;
+&lt;p&gt;
+ What I’ve been doing is using &lt;a href="https://github.com/remoteoss/dexter"&gt;dexter&lt;/a&gt;,
+ &lt;label class="margin-toggle" for="mn-golang"&gt;⊕&lt;/label&gt;
+&lt;input id="mn-golang" class="margin-toggle" type="checkbox"/&gt;
+&lt;span class="marginnote"&gt;
+
+   &lt;span&gt;
+    Dexter is written in Go, so it is easier to make fast for something like this than Elixir.  This is also something the Go people get right about Go tools, and have right from the beginning.  The compiler is fast, the test runner is fast, and the language servers are ~instant.
+   &lt;/span&gt;
+ 
+&lt;/span&gt;
+ which just does text parsing of your source.
+ &lt;label class="margin-toggle" for="mn-dexter"&gt;⊕&lt;/label&gt;
+&lt;input id="mn-dexter" class="margin-toggle" type="checkbox"/&gt;
+&lt;span class="marginnote"&gt;
+
+   &lt;span&gt;
+    Strictly speaking dexter also looks through the compiled .beam files in your project, if any, so in practice even many macros get analyzed correctly.
+   &lt;/span&gt;
+ 
+&lt;/span&gt;
+ This means it doesn’t work in very convoluted scenarios, but I don’t need 100% accuracy - when I type &lt;code class="inline"&gt;Module.f&lt;/code&gt; and hit tab, all I really need is for the language server to go to the file that defines &lt;code class="inline"&gt;Module&lt;/code&gt; and give me the bits of text that match &lt;code class="inline"&gt;def f&lt;/code&gt;.  Likewise, if I select some code that says &lt;code class="inline"&gt;Module.Sub.my_fn&lt;/code&gt; and hit &lt;code class="inline"&gt;&lt;leader&gt;d&lt;/code&gt;,
+ &lt;label class="margin-toggle" for="mn-vim-leader"&gt;⊕&lt;/label&gt;
+&lt;input id="mn-vim-leader" class="margin-toggle" type="checkbox"/&gt;
+&lt;span class="marginnote"&gt;
+
+   I have &lt;leader&gt; in vim mapped to comma, so ',d' is jump-to-definition, ',f' is find with &lt;a href="https://github.com/ggreer/the_silver_searcher"&gt;ag&lt;/a&gt; and my two most commonly used commands are ',m' for fzf file finding and `,,` to jump to the previous file.
+ 
+&lt;/span&gt;
+ jumping to &lt;code class="inline"&gt;module/sub.ex&lt;/code&gt; and looking for the text &lt;code class="inline"&gt;def my_fn&lt;/code&gt; is going to work 99% of the time.  And because the blessed LS sometimes takes ~single digit seconds to catch up, I can open a file and try to jump-to-definition before it’s caught up - so even with a fully language aware server I don’t get 100% accuracy.&lt;/p&gt;
+&lt;p&gt;
+ With that all out of the way, here’s what I need in my &lt;code class="inline"&gt;vimrc&lt;/code&gt; to get &lt;a href="https://github.com/dense-analysis/ale"&gt;ALE&lt;/a&gt; linting my code correctly with &lt;code class="inline"&gt;dexter&lt;/code&gt;:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;call ale#linter#Define(&amp;#39;elixir&amp;#39;, {
+\   &amp;#39;name&amp;#39;: &amp;#39;dexter&amp;#39;,
+\   &amp;#39;lsp&amp;#39;: &amp;#39;stdio&amp;#39;,
+\   &amp;#39;executable&amp;#39;: &amp;#39;dexter&amp;#39;,
+\   &amp;#39;command&amp;#39;: &amp;#39;dexter lsp&amp;#39;,
+\   &amp;#39;project_root&amp;#39;: {buffer -&gt; ale#path#FindNearestFile(buffer, &amp;#39;mix.exs&amp;#39;)},
+\})
+
+let g:ale_linters = {
+\ &amp;#39;elixir&amp;#39;: [&amp;#39;mix&amp;#39;, &amp;#39;credo&amp;#39;, &amp;#39;dexter&amp;#39;]
+\}
+
+let g:ale_fixers = {
+\ &amp;#39;*&amp;#39;: [&amp;#39;remove_trailing_lines&amp;#39;, &amp;#39;trim_whitespace&amp;#39;],
+\ &amp;#39;elixir&amp;#39;: [&amp;#39;mix_format&amp;#39;]
+\}&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;
+ with dexter installed the same way as most of my tools, using &lt;a href="https://github.com/asdf-vm/asdf"&gt;asdf&lt;/a&gt;&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt; asdf plugin add dexter https://github.com/remoteoss/dexter.git &amp;amp;&amp;amp; asdf install dexter latest &amp;amp;&amp;amp; asdf set --home dexter latest&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;
+ until next time, stay hydrated.&lt;/p&gt;
+
+
+    &lt;p class="links"&gt;
+    
+      &lt;a href="/posts/my-sqlite-defaults.html"&gt;
+        &lt;small&gt;
+          &amp;laquo;My SQLite Defaults
+        &lt;/small&gt;
+      &lt;/a&gt;
+    
+    
+    &lt;/p&gt;
+  &lt;/section&gt;
+&lt;/article&gt;
+</content>
+    <id>https://www.kropla.ca/posts/fast-tools-matter.html</id>
+    <title>Fast tools matter</title>
+    <updated>2026-12-15T15:15:19.214077Z</updated>
+  </entry>
   <entry>
     <link rel="alternate" href="/posts/my-sqlite-defaults.html"/>
     <content type="html">&lt;article&gt;
@@ -96,6 +197,12 @@ I’m curious to try &lt;a href="https://www.gaia-gis.it/fossil/libspatialite/in
         &lt;/small&gt;
       &lt;/a&gt;
     
+    
+      &lt;a href="/posts/fast-tools-matter.html"&gt;
+        &lt;small&gt;
+          Fast tools matter&amp;raquo;
+        &lt;/small&gt;
+      &lt;/a&gt;
     
     &lt;/p&gt;
   &lt;/section&gt;

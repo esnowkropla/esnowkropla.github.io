@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en-ca">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <link rel="stylesheet" href="/css/tufte.css"/>
+    <link rel="stylesheet" href="/css/kropla.css"/>
+    <title>kropla.ca</title>
+  </head>
+  <body>
+    <h2 class="title">Elliot Snow-Kropla</h2>
+    <nav class="sans">
+      <ul class="site-nav">
+        <li><a class="no-tufte-underline" href="/">Home</a></li>
+        <li><a class="no-tufte-underline" href="/projects">Projects</a></li>
+        <li><a class="no-tufte-underline" href="/posts">Blog</a></li>
+        <li><a class="no-tufte-underline" href="/feed.atom">Feed</a></li>
+        <li><a class="no-tufte-underline" href="/eskcv.pdf">CV</a></li>
+      </ul>
+    </nav>
+    <article>
+  <h1><a href="/posts/fast-tools-matter.html">Fast tools matter</a></h1>
+  <p class="subtitle">2026-12-15</p>
+  <small>
+    
+      <a href="/tags/elixir">elixir</a>
+    
+      <a href="/tags/go">go</a>
+    
+      <a href="/tags/web">web</a>
+    
+  </small>
+  <section>
+    <p>
+As part of my (I guess) <a href="my-sqlite-defaults.html">continuing</a> <a href="connect_to_postgres_socket.html">series</a> of writing things down so that <em>I</em> don’t forget them, here’s how I configure my LSP for writing Elixir.</p>
+<p>
+At time of writing, the official Elixir language server is just too slow for me - takes a while to start, takes too long to analyze my files.
+<label class="margin-toggle" for="mn-vim">⊕</label>
+<input id="mn-vim" class="margin-toggle" type="checkbox"/>
+<span class="marginnote">
+
+  <span>
+    Partially this might be my fault, for using (non-neo) Vim and not e.g. VS Code.
+  </span>
+
+</span>
+ And it’s a tricky problem, because ordinary Elixir code quite often includes macros, so the language server is having to compile and execute Elixir in order to evaluate your code.  It’s obviously easiest to evaluate Elixir code using Elixir, so the language server is written in Elixir, but Elixir isn’t great for startup time or straight-run speed.</p>
+<p>
+ What I’ve been doing is using <a href="https://github.com/remoteoss/dexter">dexter</a>,
+ <label class="margin-toggle" for="mn-golang">⊕</label>
+<input id="mn-golang" class="margin-toggle" type="checkbox"/>
+<span class="marginnote">
+
+   <span>
+    Dexter is written in Go, so it is easier to make fast for something like this than Elixir.  This is also something the Go people get right about Go tools, and have right from the beginning.  The compiler is fast, the test runner is fast, and the language servers are ~instant.
+   </span>
+ 
+</span>
+ which just does text parsing of your source.
+ <label class="margin-toggle" for="mn-dexter">⊕</label>
+<input id="mn-dexter" class="margin-toggle" type="checkbox"/>
+<span class="marginnote">
+
+   <span>
+    Strictly speaking dexter also looks through the compiled .beam files in your project, if any, so in practice even many macros get analyzed correctly.
+   </span>
+ 
+</span>
+ This means it doesn’t work in very convoluted scenarios, but I don’t need 100% accuracy - when I type <code class="inline">Module.f</code> and hit tab, all I really need is for the language server to go to the file that defines <code class="inline">Module</code> and give me the bits of text that match <code class="inline">def f</code>.  Likewise, if I select some code that says <code class="inline">Module.Sub.my_fn</code> and hit <code class="inline">&lt;leader&gt;d</code>,
+ <label class="margin-toggle" for="mn-vim-leader">⊕</label>
+<input id="mn-vim-leader" class="margin-toggle" type="checkbox"/>
+<span class="marginnote">
+
+   I have <leader> in vim mapped to comma, so ',d' is jump-to-definition, ',f' is find with <a href="https://github.com/ggreer/the_silver_searcher">ag</a> and my two most commonly used commands are ',m' for fzf file finding and `,,` to jump to the previous file.
+ 
+</span>
+ jumping to <code class="inline">module/sub.ex</code> and looking for the text <code class="inline">def my_fn</code> is going to work 99% of the time.  And because the blessed LS sometimes takes ~single digit seconds to catch up, I can open a file and try to jump-to-definition before it’s caught up - so even with a fully language aware server I don’t get 100% accuracy.</p>
+<p>
+ With that all out of the way, here’s what I need in my <code class="inline">vimrc</code> to get <a href="https://github.com/dense-analysis/ale">ALE</a> linting my code correctly with <code class="inline">dexter</code>:</p>
+<pre><code>call ale#linter#Define(&#39;elixir&#39;, {
+\   &#39;name&#39;: &#39;dexter&#39;,
+\   &#39;lsp&#39;: &#39;stdio&#39;,
+\   &#39;executable&#39;: &#39;dexter&#39;,
+\   &#39;command&#39;: &#39;dexter lsp&#39;,
+\   &#39;project_root&#39;: {buffer -&gt; ale#path#FindNearestFile(buffer, &#39;mix.exs&#39;)},
+\})
+
+let g:ale_linters = {
+\ &#39;elixir&#39;: [&#39;mix&#39;, &#39;credo&#39;, &#39;dexter&#39;]
+\}
+
+let g:ale_fixers = {
+\ &#39;*&#39;: [&#39;remove_trailing_lines&#39;, &#39;trim_whitespace&#39;],
+\ &#39;elixir&#39;: [&#39;mix_format&#39;]
+\}</code></pre>
+<p>
+ with dexter installed the same way as most of my tools, using <a href="https://github.com/asdf-vm/asdf">asdf</a></p>
+<pre><code> asdf plugin add dexter https://github.com/remoteoss/dexter.git &amp;&amp; asdf install dexter latest &amp;&amp; asdf set --home dexter latest</code></pre>
+<p>
+ until next time, stay hydrated.</p>
+
+
+    <p class="links">
+    
+      <a href="/posts/my-sqlite-defaults.html">
+        <small>
+          &laquo;My SQLite Defaults
+        </small>
+      </a>
+    
+    
+    </p>
+  </section>
+</article>
+
+  </body>
+  <footer>
+    &copy; Elliot Snow-Kropla 2026
+  </footer>
+</html>
